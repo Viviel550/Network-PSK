@@ -1,47 +1,59 @@
-# Przygotowanie danych (NIDS)
+# NIDS (wersja uproszczona): wykrywanie DoS i probe/scan (KDD99 + NetFlow v3)
+
+## Struktura
+```
+nids_projekt/
+├── data/
+│   ├── raw/            <- tu wrzucasz pobrane pliki
+│   └── processed/      <- gotowe train/test (krok 1)
+├── modele/             <- wytrenowane modele (krok 2)
+├── wyniki/             <- tabele z wynikami (krok 3)
+├── nids/               <- kod wspólny (nie uruchamiasz go bezpośrednio)
+│   ├── config.py       <- WSZYSTKIE ustawienia: foldery, próbka, mapowanie etykiet, modele
+│   ├── data/           <- loadery, próbkowanie, zapis/odczyt
+│   ├── features/       <- log1p, skalowanie, one-hot (fit tylko na train)
+│   ├── models/         <- definicje modeli (LR, RF, gradient boosting)
+│   └── evaluation/     <- metryki (P/R/F1, FPR) i tabele
+└── scripts/            <- to uruchamiasz, po kolei
+    ├── 01_przygotuj_dane.py
+    ├── 02_trenuj.py
+    └── 03_ewaluuj.py
+```
 
 ## Instalacja
-``pip install pandas scikit-learn pyarrow``
+    pip install -r requirements.txt
 
-lub
-
-``uv sync - rekomendowane``
-
-## Gdzie wrzucić pliki
-Do `data/raw/` (folder można zmienić w `config.py`):
+## Pliki do data/raw/
 - KDD99: `kddcup.data_10_percent` (albo `kddcup.data`), opcjonalnie `corrected`
-- NetFlow v3: `NF-UNSW-NB15-v3.csv`, `NF-ToN-IoT-v3.csv`, `NF-BoT-IoT-v3.csv`
-  (może być też .zip / .csv.gz, nazwa może się trochę różnić)
+- NetFlow v3: `NF-UNSW-NB15-v3.csv`, `NF-ToN-IoT-v3.csv`, `NF-BoT-IoT-v3.csv` (może być .zip)
 
-## Uruchomienie
-### Opcja 1
-    python przygotuj_dane.py --check     # 1. do sprawdzenia jakie klasy są w plikach
-    python przygotuj_dane.py             # 2. zrób wszystko i zapisz train/test
-### Opcja 2
-    uv run python przygotuj_dane.py --check
-    uv run python przygotuj_dane.py
+## Uruchomienie (z głównego folderu)
+    python scripts/01_przygotuj_dane.py --check   # najpierw: jakie klasy są w plikach
+    python scripts/01_przygotuj_dane.py           # czyszczenie, próbka, podział
+    python scripts/02_trenuj.py                   # 3 modele x 4 zbiory
+    python scripts/03_ewaluuj.py                  # testy i tabele
 
-Opcje: `--only nf_ton_iot`, `--min-per-class 0`, `--sample 500000`, `--test-size 0.2`, `--read-frac 0.1` (gdy brakuje RAM).
+Wersja uproszczona: jeden sposób uczenia (bez wag klas, jedno ziarno `SEED` z `config.py`).
 
-## Co robi
-1. Usuwa kolumny: adresy IP, znaczniki czasu, port źródłowy, DNS_QUERY_ID (tylko NetFlow).
-2. Mapuje etykiety na normal / dos / probe, inne ataki wyrzuca.
-3. Usuwa wiersze z NaN/inf i duplikaty.
-4. Losuje próbkę (domyślnie 300 tys.) z zachowaniem proporcji klas, ale każda klasa dostaje min. 20 tys. wierszy (albo wszystkie, jeśli ma mniej). Wyłączasz to przez `--min-per-class 0`.
-5. Dzieli na train/test (70/30, stratyfikowany) i zapisuje do `data/processed/<zbior>/`.
+## Co robi każdy krok
+1. **Dane:** usuwa IP, znaczniki czasu, port źródłowy i DNS_QUERY_ID (NetFlow), mapuje
+   etykiety na normal/dos/probe, usuwa NaN/inf i duplikaty, losuje próbkę (300 tys., każda
+   klasa min. 20 tys.), dzieli 70/30 ze stratyfikacją.
+2. **Uczenie:** regresja logistyczna, Random Forest, gradient boosting (HistGradientBoosting),
+   jedno ustawienie, bez strojenia. Przekształcenia cech są częścią modelu, więc
+   dopasowują się tylko na części treningowej.
+3. **Testy:**
+   - test własny: część testowa tego samego zbioru,
+   - test między zbiorami NetFlow: cała próbka obcego zbioru (zmiana: `--cross-on test`),
+   - KDD99 tylko na sobie (i na `corrected`, jeśli jest), nigdy na NetFlow.
 
-## Pliki
-- `config.py` – foldery, rozmiar próbki, **tabela mapowania etykiet** (tu poprawiasz nazwy klas)
-- `loaders.py` – osobny loader dla KDD99 i NetFlow, zwracają X, y
-- `przygotuj_dane.py` – główny skrypt + `load_split()` do wczytania gotowych danych
-- `preprocessing.py` – log1p, skalowanie, one-hot do pipeline'u modelu (fit tylko na train)
+## Wyniki (wyniki/)
+- `macierze/<model>_<metryka>.csv`: macierz trening x test (np. `random_forest_dos_recall.csv`),
+  przekątna = test własny
+- `spadek.csv`: średnia z przekątnej vs reszta macierzy (mały spadek = dobra generalizacja)
+- `ranking.csv`: średnia po całej macierzy dla każdego modelu
+- `kdd99.csv`: osobny baseline
+- `wyniki_wszystkie.csv`: wszystko w jednej tabeli, `pomylki/`: macierze pomyłek
 
-## Użycie w modelu
-    from sklearn.pipeline import make_pipeline
-    from sklearn.ensemble import RandomForestClassifier
-    from preprocessing import build_preprocessor
-    from przygotuj_dane import load_split
-
-    X_tr, y_tr, X_te, y_te = load_split("nf_ton_iot")
-    model = make_pipeline(build_preprocessor(X_tr, scale=False), RandomForestClassifier())
-    model.fit(X_tr, y_tr)
+Metryki: precision/recall/F1 dla dos i probe, FPR = odsetek ruchu normalnego uznanego za atak.
+`n/d` = danej klasy nie ma w zbiorze testowym. Accuracy jest tylko w `wyniki_wszystkie.csv`.

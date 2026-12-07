@@ -16,7 +16,7 @@ import os
 import numpy as np
 import pandas as pd
 
-import config as C
+from nids import config as C
 
 # 41 cech KDD99 + etykieta (plik nie ma nagłówka)
 KDD_COLUMNS = [

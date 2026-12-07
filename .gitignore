@@ -2,7 +2,9 @@
 __pycache__/
 *.py[codz]
 *$py.class
-
+*NF-BoT-IoT-v3.csv
+*NF-ToN-IoT-v3.csv
+*NF-UNSW-NB15-v3.csv
 # C extensions
 *.so
 
@@ -218,3 +220,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+data/processed/*
+modele/*
+wyniki/*.csv
+wyniki/macierze
+wyniki/pomylki
+wyniki/bez_wag

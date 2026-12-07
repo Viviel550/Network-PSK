@@ -3,8 +3,14 @@ Ustawienia przygotowania danych. Wszystko, co zwykle trzeba zmienić, jest tutaj
 """
 
 # --- Foldery -----------------------------------------------------------------
-RAW_DIR = "data/raw"  # tu wrzucasz pobrane pliki
-OUT_DIR = "data/processed"  # tu trafią gotowe train/test
+# Ścieżki liczone od głównego folderu projektu, więc skrypty działają z dowolnego miejsca.
+import os as _os
+
+ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+RAW_DIR = _os.path.join(ROOT, "data", "raw")  # tu wrzucasz pobrane pliki
+OUT_DIR = _os.path.join(ROOT, "data", "processed")  # gotowe train/test
+MODELS_DIR = _os.path.join(ROOT, "modele")  # wytrenowane modele
+RESULTS_DIR = _os.path.join(ROOT, "wyniki")  # tabele z wynikami
 
 # --- Próbkowanie i podział ---------------------------------------------------
 SAMPLE_SIZE = 300_000  # ile wierszy zostawić po czyszczeniu (np. 200-500 tys.)
@@ -53,6 +59,12 @@ DATASETS = {
         "type": "netflow",
         "file": "NF-BoT-IoT-v3.csv",
         "glob": "NF-BoT-IoT-v3*",
+        "split": True,
+    },
+    "nf_cicids2018": {
+        "type": "netflow",
+        "file": "NF-CICIDS2018-v3.csv",
+        "glob": "NF-CICIDS2018-v3*",
         "split": True,
     },
 }
@@ -113,6 +125,12 @@ NETFLOW_LABELS = {
         "reconnaissance": "probe",  #  1 695 132
         # pomijane: theft
     },
+    "nf_cicids2018": {
+        "benign": "normal",
+        "dos": "dos",
+        "ddos": DDOS_AS,
+        "reconnaissance": "probe",
+    },
 }
 
 # --- Kolumny NetFlow ---------------------------------------------------------
@@ -129,3 +147,18 @@ NETFLOW_DROP = [
     "L4_SRC_PORT",
     "DNS_QUERY_ID",
 ]
+
+# --- Uczenie i testy ---------------------------------------------------------
+# Zbiory NetFlow biorące udział w macierzy trening x test (wspólny format cech).
+# NETFLOW_SETS = ["nf_unsw_nb15", "nf_ton_iot", "nf_bot_iot", "nf_cicids2018"] - wszystkie możliwe zestawy
+NETFLOW_SETS = ["nf_unsw_nb15", "nf_ton_iot", "nf_bot_iot"]
+# KDD99: uczony na "kdd99", testowany na swojej części testowej i (jeśli jest) na "corrected".
+KDD_TRAIN = "kdd99"
+KDD_EXTRA_TESTS = ["kdd99_corrected"]
+
+# Modele: jeden zestaw ustawień, bez strojenia. Nazwy -> nids/models/zoo.py
+MODELS = "random_forest"
+SEEDS = [42]
+# Test między zbiorami: "all" = cała próbka obcego zbioru (train+test),
+# bo model jej nie widział; "test" = tylko część testowa.
+CROSS_TEST_ON = "all"
