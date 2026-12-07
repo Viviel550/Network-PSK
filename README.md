@@ -1,4 +1,4 @@
-# NIDS (wersja uproszczona): wykrywanie DoS i probe/scan (KDD99 + NetFlow v3)
+# NIDS (wersja uproszczona, jeden klasyfikator): wykrywanie DoS i probe/scan (KDD99 + NetFlow v3)
 
 ## Struktura
 ```
@@ -30,28 +30,33 @@ nids_projekt/
 ## Uruchomienie (z głównego folderu)
     python scripts/01_przygotuj_dane.py --check   # najpierw: jakie klasy są w plikach
     python scripts/01_przygotuj_dane.py           # czyszczenie, próbka, podział
-    python scripts/02_trenuj.py                   # 3 modele x 4 zbiory
+    python scripts/02_trenuj.py                   # 1 klasyfikator x 4 zbiory
     python scripts/03_ewaluuj.py                  # testy i tabele
 
-Wersja uproszczona: jeden sposób uczenia (bez wag klas, jedno ziarno `SEED` z `config.py`).
+Wariant z wagami klas (opcjonalny):
+
+    python scripts/02_trenuj.py --class-weight balanced
+    python scripts/03_ewaluuj.py --variant wagi_klas
+
+Kilka uruchomień (średnia z ziaren): `python scripts/02_trenuj.py --seeds 42 43 44`
 
 ## Co robi każdy krok
 1. **Dane:** usuwa IP, znaczniki czasu, port źródłowy i DNS_QUERY_ID (NetFlow), mapuje
    etykiety na normal/dos/probe, usuwa NaN/inf i duplikaty, losuje próbkę (300 tys., każda
    klasa min. 20 tys.), dzieli 70/30 ze stratyfikacją.
-2. **Uczenie:** regresja logistyczna, Random Forest, gradient boosting (HistGradientBoosting),
-   jedno ustawienie, bez strojenia. Przekształcenia cech są częścią modelu, więc
+2. **Uczenie:** jeden klasyfikator, `MODEL` w `nids/config.py` (domyślnie Random Forest;
+   do wyboru też `"logreg"` i `"grad_boost"`), jedno ustawienie, bez strojenia. Przekształcenia cech są częścią modelu, więc
    dopasowują się tylko na części treningowej.
 3. **Testy:**
    - test własny: część testowa tego samego zbioru,
    - test między zbiorami NetFlow: cała próbka obcego zbioru (zmiana: `--cross-on test`),
    - KDD99 tylko na sobie (i na `corrected`, jeśli jest), nigdy na NetFlow.
 
-## Wyniki (wyniki/)
+## Wyniki (wyniki/bez_wag/ lub wyniki/wagi_klas/)
 - `macierze/<model>_<metryka>.csv`: macierz trening x test (np. `random_forest_dos_recall.csv`),
   przekątna = test własny
 - `spadek.csv`: średnia z przekątnej vs reszta macierzy (mały spadek = dobra generalizacja)
-- `ranking.csv`: średnia po całej macierzy dla każdego modelu
+- `ranking.csv`: średnia po całej macierzy (jednoliczbowe podsumowanie klasyfikatora)
 - `kdd99.csv`: osobny baseline
 - `wyniki_wszystkie.csv`: wszystko w jednej tabeli, `pomylki/`: macierze pomyłek
 
